@@ -47,6 +47,7 @@ from forecasting_tools import (  # noqa: E402
     clean_indents,
 )
 
+import market_pulse  # noqa: E402
 from llm_backends import ClaudeCodeLlm, usage  # noqa: E402
 from parsing import (  # noqa: E402
     parse_date_percentiles,
@@ -548,7 +549,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run GeiserX-bot")
     parser.add_argument(
         "--mode", choices=["tournament", "metaculus_cup", "test_questions", "question"], default="tournament",
-        help="tournament = seasonal FutureEval + MiniBench (default)",
+        help="tournament = seasonal FutureEval + MiniBench + Market Pulse (default)",
     )
     parser.add_argument("--url", help="Question URL for --mode question (testing only, never a live tournament question)")
     parser.add_argument("--dry-run", action="store_true", help="Forecast but do not post to Metaculus")
@@ -595,6 +596,18 @@ if __name__ == "__main__":
         forecast_reports = asyncio.run(
             bot.forecast_on_tournament(client.CURRENT_AI_COMPETITION_ID, return_exceptions=True)
         ) + asyncio.run(bot.forecast_on_tournament(client.CURRENT_MINIBENCH_ID, return_exceptions=True))
+        # Market Pulse: market-series questions get the quantitative model (no LLM); anything it
+        # does not recognise goes through the LLM pipeline once. A failure here never touches the
+        # FutureEval and MiniBench forecasts above.
+        market_pulse_id = os.getenv("MARKET_PULSE_TOURNAMENT", "market-pulse-26q4")
+        if market_pulse_id:
+            try:
+                mp_posted, unmatched = market_pulse.run(client, publish, market_pulse_id)
+                print(f"Market Pulse: {mp_posted} quantitative forecasts posted, {len(unmatched)} questions for the LLM")
+                if unmatched:
+                    forecast_reports += asyncio.run(bot.forecast_questions(unmatched, return_exceptions=True))
+            except Exception:
+                logger.exception("Market Pulse run failed")
     elif run_mode == "metaculus_cup":
         bot.skip_previously_forecasted_questions = False
         forecast_reports = asyncio.run(
