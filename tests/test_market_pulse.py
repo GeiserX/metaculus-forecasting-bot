@@ -172,3 +172,18 @@ def test_run_keeps_going_after_a_failed_post(monkeypatch):
     client = _Client([_Q(1), _Q(2), _Q(3, forecasted=True, last=None)], fail_on=(1,))
     posted, unmatched = mp.run(client, True, "t", now=datetime(2098, 12, 30, tzinfo=UTC))
     assert (posted, client.posted, client.comments, unmatched) == (1, [2], [2], [])
+
+
+def test_metaculus_cdf_edge_cases():
+    # very narrow forecast on a 302-point grid: still fits the per-bin cap
+    narrow = [(p, 3.0 + 0.0005 * float(np.tan(np.pi * (p - 0.5)))) for p in mp.PERCENTILES]
+    cdf = mp.metaculus_cdf(narrow, 1.745, 4.755, 302, True, True)
+    assert max(np.diff(cdf)) <= 0.2 * 200 / 301
+    # all mass above a closed upper bound: refused, not NaN
+    above = [(p, 10 + p) for p in mp.PERCENTILES]
+    with pytest.raises(ValueError):
+        mp.metaculus_cdf(above, 0.0, 1.0, 201, False, False)
+    # few bins, flat tail: rounding keeps every step at the server minimum
+    flat = [(p, 100 + p) for p in mp.PERCENTILES]
+    cdf = mp.metaculus_cdf(flat, 0.0, 17.0, 19, True, True)
+    assert min(np.diff(cdf)) >= 0.01 / 18
