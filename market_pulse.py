@@ -35,7 +35,7 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-REFRESH_HOURS = 30
+REFRESH_HOURS = 6  # late enough that a Friday 04:00 UTC close refreshes after Thursday's 17:00 New York close
 NEW_YORK = ZoneInfo("America/New_York")
 SIMULATIONS = 40_000
 HISTORY_DAYS = 756  # about three years of daily data for the simulation residuals
@@ -126,6 +126,69 @@ def parse_period(label: str, close_time: datetime) -> tuple[date, date]:
     if end < start:
         end = date(start.year + 1, _MONTHS[m2], d2)
     return start, end
+
+
+################################ futures rolls ################################
+
+# Yahoo's continuous futures series (ES=F, ...) follow the front contract through its last trading
+# day and switch to the next contract on the following trading day. The switch adds the price gap
+# between the two contracts (about +1% for ES on a quarterly roll) to that day's "return", and the
+# questions resolve on these series. Gold is left out: Yahoo's GC=F switch day is irregular.
+_MONTH_CODES = "FGHJKMNQUVXZ"
+ROLLING = {"ES=F": ("ES", "CME", (3, 6, 9, 12)), "NQ=F": ("NQ", "CME", (3, 6, 9, 12)),
+           "CL=F": ("CL", "NYM", tuple(range(1, 13)))}
+
+
+def _third_friday(y: int, m: int) -> date:
+    d = date(y, m, 15)
+    return d + timedelta(days=(4 - d.weekday()) % 7)
+
+
+def last_trade_day(root: str, y: int, m: int) -> date:
+    """Last trading day of the contract for month m of year y."""
+    if root == "CL":  # 3 business days before the 25th (or the business day before it) of the prior month
+        py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
+        d = last_trading_day_on_or_before(date(py, pm, 25))
+        for _ in range(3):
+            d = last_trading_day_on_or_before(d - timedelta(days=1))
+        return d
+    return _third_friday(y, m)  # ES, NQ
+
+
+def contract_rolls(symbol: str, after: date, until: date) -> list[tuple[date, str, str]]:
+    """(Yahoo switch day, expiring contract, next contract) for switches in (after, until]."""
+    if symbol not in ROLLING:
+        return []
+    root, exch, months = ROLLING[symbol]
+    contracts = [(y, m) for y in (after.year - 1, after.year, after.year + 1) for m in months]
+    out = []
+    for i, (y, m) in enumerate(contracts[:-1]):
+        switch = last_trade_day(root, y, m) + timedelta(days=1)
+        while not is_trading_day(switch):
+            switch += timedelta(days=1)
+        if after < switch <= until:
+            ny, nm = contracts[i + 1]
+            out.append((switch, f"{root}{_MONTH_CODES[m - 1]}{y % 100:02d}.{exch}",
+                        f"{root}{_MONTH_CODES[nm - 1]}{ny % 100:02d}.{exch}"))
+    return out
+
+
+def roll_gap_pp(symbol: str, p0: date, p1: date, now: datetime) -> tuple[float, str]:
+    """Expected jump, in percentage points, that contract switches add to symbol's return over
+    (p0, p1], measured as today's price gap between the two contracts."""
+    total, notes = 0.0, []
+    for switch, old, new in contract_rolls(symbol, p0, p1):
+        try:
+            a, b = yahoo_closes(old, now, years=1), yahoo_closes(new, now, years=1)
+            day = max(set(a) & set(b))
+            gap = 100 * (b[day] / a[day] - 1)
+        except Exception as e:  # no contract prices: forecast without the shift rather than not at all
+            logger.warning(f"no roll gap for {symbol} {old}->{new}: {e}")
+            notes.append(f"{symbol} switches from {old} to {new} on {switch}, gap unknown")
+            continue
+        total += gap
+        notes.append(f"{symbol} switches from {old} to {new} on {switch}, gap {gap:+.2f} pp on {day}")
+    return total, "; ".join(notes)
 
 
 ################################ data ################################
@@ -265,9 +328,13 @@ def forecast_market_question(series: Series, label: str, close_time: datetime, n
 
     if series.kind == "spread":
         a, b = yahoo_closes(series.a, now), yahoo_closes(series.b, now)
-        samples = simulate_spread(a, b, days, rng)
+        shift_a, note_a = roll_gap_pp(series.a, p0, p1, now)
+        shift_b, note_b = roll_gap_pp(series.b, p0, p1, now)
+        samples = simulate_spread(a, b, days, rng) + shift_a - shift_b
+        rolls = "; ".join(n for n in (note_a, note_b) if n)
         info = (f"{series.a} minus {series.b} returns from the {p0} close to the {p1} close "
-                f"({days} trading days); data to {max(set(a) & set(b))}")
+                f"({days} trading days); data to {max(set(a) & set(b))}"
+                + (f"; contract rolls inside the period: {rolls}" if rolls else ""))
         values = list(np.quantile(samples, PERCENTILES))
     elif series.kind == "level":
         obs = fred_series(series.a)
@@ -306,12 +373,42 @@ def forecast_market_question(series: Series, label: str, close_time: datetime, n
     return MarketForecast(percentiles=pct, summary=summary)
 
 
+def metaculus_cdf(percentiles: list[tuple[float, float]], lower: float, upper: float, size: int,
+                  open_lower: bool, open_upper: bool) -> list[float]:
+    """The forecast as the CDF Metaculus takes, on `size` evenly spaced points from lower to upper
+    (linear scale), standardised as Metaculus documents: a uniform share so every bin gets at least
+    max(0.01/(size-1), 5e-5), and 0.001 outside each open bound. (forecasting_tools mixes in only
+    0.01, then its own check asks every step for 5e-5, so it rejects forecasts on questions with
+    more than 200 bins.)"""
+    ps = np.array([p for p, _ in percentiles])
+    vs = np.array([v for _, v in percentiles]) + np.arange(len(percentiles)) * 1e-9 * (upper - lower)
+    x = lower + (upper - lower) * np.arange(size) / (size - 1)
+    f = np.interp(x, vs, ps)
+    lo_slope = (ps[1] - ps[0]) / (vs[1] - vs[0])
+    hi_slope = (ps[-1] - ps[-2]) / (vs[-1] - vs[-2])
+    f = np.where(x < vs[0], np.maximum(0.0, ps[0] - lo_slope * (vs[0] - x)), f)
+    f = np.where(x > vs[-1], np.minimum(1.0, ps[-1] + hi_slope * (x - vs[-1])), f)
+    lo_to = 0.0 if open_lower else f[0]
+    hi_to = 1.0 if open_upper else f[-1]
+    r = np.clip((f - lo_to) / (hi_to - lo_to), 0, 1)
+    uniform = max(0.01, 5e-5 * (size - 1))  # every step at least 5e-5 too, whatever the bin count
+    scale = 1 - uniform - 0.001 * open_lower - 0.001 * open_upper
+    cdf = scale * r + uniform * np.arange(size) / (size - 1) + 0.001 * open_lower
+    steps = np.diff(cdf)
+    cap = 0.2 * 200 / (size - 1)
+    if steps.min() < 5e-5 - 1e-12 or steps.max() > cap:
+        raise ValueError(f"CDF out of Metaculus limits: step {steps.min():.2e}..{steps.max():.3f}")
+    return [round(float(c), 10) for c in cdf]
+
+
 def is_due(already_forecasted: bool, last_forecast: datetime | None, close_time: datetime, now: datetime) -> bool:
     """Forecast at first sight, then once more inside the last REFRESH_HOURS before close."""
     if now >= close_time:
         return False
-    if not already_forecasted or last_forecast is None:
+    if not already_forecasted:
         return True
+    if last_forecast is None:  # forecast but no timestamp: never risk posting on every run
+        return False
     window = close_time - timedelta(hours=REFRESH_HOURS)
     return now >= window and last_forecast < window
 
@@ -319,8 +416,6 @@ def is_due(already_forecasted: bool, last_forecast: datetime | None, close_time:
 def run(client, publish: bool, tournament: str, now: datetime | None = None) -> tuple[int, list]:
     """Forecast every due market question of `tournament`. Returns (posted, unmatched questions);
     the caller sends the unmatched, not yet forecast questions through the LLM pipeline."""
-    from forecasting_tools import NumericDistribution, Percentile
-
     now = now or datetime.now(timezone.utc)
     posted, unmatched = 0, []
     for q in client.get_all_open_questions_from_tournament(tournament):
@@ -332,20 +427,33 @@ def run(client, publish: bool, tournament: str, now: datetime | None = None) -> 
         close = q.close_time
         if close.tzinfo is None:
             close = close.replace(tzinfo=timezone.utc)
-        if not is_due(bool(q.already_forecasted), q.timestamp_of_my_last_forecast, close, now):
-            continue
         label = (q.api_json.get("question") or {}).get("label") or q.question_text
         try:
+            last = q.timestamp_of_my_last_forecast
+            if not is_due(bool(q.already_forecasted), last, close, now):
+                continue
+            if q.zero_point is not None:
+                raise ValueError("log-scaled question")
             fc = forecast_market_question(series, label, close, now, seed=q.id_of_question)
-            dist = NumericDistribution.from_question(
-                [Percentile(percentile=p, value=v) for p, v in fc.percentiles], q)
-            cdf = [p.percentile for p in dist.get_cdf()]
+            cdf = metaculus_cdf(fc.percentiles, q.lower_bound, q.upper_bound, q.cdf_size,
+                                q.open_lower_bound, q.open_upper_bound)
         except Exception:
             logger.exception(f"Market Pulse: no forecast for {q.page_url} ({label})")
             continue
         print(f"Market Pulse {q.page_url} [{label}] {'posting' if publish else 'dry run'}:\n{fc.summary}")
-        if publish:
+        if not publish:
+            continue
+        if datetime.now(timezone.utc) >= close:
+            logger.warning(f"Market Pulse: {q.page_url} closed before posting")
+            continue
+        try:
             client.post_numeric_question_prediction(q.id_of_question, cdf)
-            client.post_question_comment(q.id_of_post, f"{label}\n\n{fc.summary}")
             posted += 1
+        except Exception:
+            logger.exception(f"Market Pulse: posting failed for {q.page_url} ({label})")
+            continue
+        try:
+            client.post_question_comment(q.id_of_post, f"{label}\n\n{fc.summary}")
+        except Exception:
+            logger.exception(f"Market Pulse: comment failed for {q.page_url} ({label})")
     return posted, unmatched

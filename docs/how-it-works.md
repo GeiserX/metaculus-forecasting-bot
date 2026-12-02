@@ -17,9 +17,11 @@ The quarterly Market Pulse tournament (`MARKET_PULSE_TOURNAMENT`, default `marke
 - **Yield and spread levels** (FRED, with the 10-year moved to the latest `^TNX` close when FRED lags): the same simulation on daily changes, log changes for the high-yield spread.
 - **VIX maximum** (Cboe's history file): the highest intraday VIX over the next N trading days relative to the close before, across every day since 1990, weighted toward days when the VIX stood near today's level.
 
+Yahoo's continuous futures series (ES=F, NQ=F, CL=F) switch to the next contract on the trading day after the front contract's last trade, which adds the gap between the two contracts to that day's return (about +1% for ES on a quarterly roll). When a switch falls inside the period, the forecast moves by today's gap between the two contracts. Gold is left out because Yahoo's GC=F switch day is irregular.
+
 Today's volatility is half the exponentially weighted variance (lambda 0.94, one day's move capped at 4 sigma) and half the one-year variance. On 2023-2026 two-week periods the outcome fell inside the forecast 10-90 range 76-90% of the time per series and inside the 25-75 range 44-61%.
 
-Market Pulse uses spot scoring: only the forecast standing at close counts, and updating is allowed. So a question is forecast when the bot first sees it and once more in the last 30 hours before it closes. A Market Pulse question the model does not recognise goes through the LLM pipeline once. A failure in this step is logged and never affects the FutureEval and MiniBench forecasts.
+Market Pulse uses spot scoring: only the forecast standing at close counts, and updating is allowed. So a question is forecast when the bot first sees it and once more in the last 6 hours before it closes, which is after the last close that matters (Monday 04:00 UTC closes refresh on Sunday, the Friday 04:00 UTC close after Thursday's close). A Market Pulse question the model does not recognise goes through the LLM pipeline once. The CDF is built in `market_pulse.py` with the standardisation Metaculus documents, because forecasting_tools' own check rejects valid forecasts on questions with more than 200 bins. A failure on one question is logged and the others still post; nothing here affects the FutureEval and MiniBench forecasts.
 
 ## Claude Code isolation
 

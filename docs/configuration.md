@@ -25,7 +25,7 @@ With `LLM_BACKEND=litellm`, `RESEARCH_MODEL` and `FORECAST_MODELS` are litellm m
 
 | Command | What it does |
 |---|---|
-| `./run.sh tournament` | Seasonal FutureEval tournament, MiniBench and Market Pulse; skips questions already forecast (Market Pulse: refreshes once before close); needs `LIVE=1` |
+| `./run.sh tournament` | Seasonal FutureEval tournament, MiniBench and Market Pulse; skips questions already forecast (Market Pulse: refreshes once in the last 6 hours); needs `LIVE=1` |
 | `./run.sh test_questions` | The unscored bot-testing-area; reforecasts every run |
 | `./run.sh question --url <url>` | One question, for testing; never point it at a live tournament question |
 | `./run.sh metaculus_cup` | The Metaculus Cup (bots are not prize-eligible there) |
