@@ -17,6 +17,7 @@ All settings are environment variables. `run.sh` reads them from `$SECRETS_FILE`
 | `RESEARCH_EFFORT` / `FORECAST_EFFORT` | unset | Claude Code `--effort` level |
 | `CLAUDE_BIN` | `claude` | Path to the Claude Code binary |
 | `MAX_CONCURRENT_QUESTIONS` | `1` | Questions researched at the same time |
+| `MARKET_PULSE_TOURNAMENT` | `market-pulse-26q4` | Market Pulse tournament slug forecast in `tournament` mode; empty turns it off |
 
 With `LLM_BACKEND=litellm`, `RESEARCH_MODEL` and `FORECAST_MODELS` are litellm model names (for example `openrouter/openai/gpt-5.2:online`) and the provider key (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...) goes in the same file.
 
@@ -24,7 +25,7 @@ With `LLM_BACKEND=litellm`, `RESEARCH_MODEL` and `FORECAST_MODELS` are litellm m
 
 | Command | What it does |
 |---|---|
-| `./run.sh tournament` | Seasonal FutureEval tournament and MiniBench; skips questions already forecast; needs `LIVE=1` |
+| `./run.sh tournament` | Seasonal FutureEval tournament, MiniBench and Market Pulse; skips questions already forecast (Market Pulse: refreshes once before close); needs `LIVE=1` |
 | `./run.sh test_questions` | The unscored bot-testing-area; reforecasts every run |
 | `./run.sh question --url <url>` | One question, for testing; never point it at a live tournament question |
 | `./run.sh metaculus_cup` | The Metaculus Cup (bots are not prize-eligible there) |

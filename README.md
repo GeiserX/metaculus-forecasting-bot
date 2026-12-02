@@ -18,6 +18,7 @@ It starts from the official template, https://github.com/Metaculus/metac-bot-tem
 - Deterministic answer parsing, no parser model, so a question costs exactly 1 + 5 calls
 - Every Claude Code call runs in a clean environment with its own config directory: no user settings, hooks, MCP servers or CLAUDE.md files
 - Per-call usage log (tokens, seconds, notional cost) and a per-run summary
+- Market Pulse market-series questions (VIX, yields, spreads, return differences) get a volatility model built from the series' own history, with no LLM, refreshed before close
 - `LLM_BACKEND=litellm` swaps in any API model through litellm instead
 
 ## Quick start
