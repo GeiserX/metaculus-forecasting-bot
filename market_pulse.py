@@ -390,13 +390,28 @@ def metaculus_cdf(percentiles: list[tuple[float, float]], lower: float, upper: f
     f = np.where(x > vs[-1], np.minimum(1.0, ps[-1] + hi_slope * (x - vs[-1])), f)
     lo_to = 0.0 if open_lower else f[0]
     hi_to = 1.0 if open_upper else f[-1]
+    if hi_to - lo_to < 1e-6:
+        raise ValueError("no forecast mass inside the closed bounds")
     r = np.clip((f - lo_to) / (hi_to - lo_to), 0, 1)
-    uniform = max(0.01, 5e-5 * (size - 1))  # every step at least 5e-5 too, whatever the bin count
+    min_step = max(0.01 / (size - 1), 5e-5)
+    cap = 0.2 * 200 / (size - 1)
+    # a uniform share gives every bin its minimum (1% margin for rounding)
+    uniform = 1.01 * min_step * (size - 1)
     scale = 1 - uniform - 0.001 * open_lower - 0.001 * open_upper
     cdf = scale * r + uniform * np.arange(size) / (size - 1) + 0.001 * open_lower
+    # a forecast too concentrated for the per-bin cap: clip the tallest bins and spread the excess
+    # over the others, proportionally to their mass, keeping the mass outside the bounds
+    pmf = np.diff(cdf)
+    for _ in range(100):
+        over = pmf > cap
+        if not over.any():
+            break
+        excess = (pmf[over] - cap * 0.999).sum()
+        pmf[over] = cap * 0.999
+        pmf[~over] += excess * pmf[~over] / pmf[~over].sum()
+    cdf = np.round(np.concatenate([[cdf[0]], cdf[0] + np.cumsum(pmf)]), 10)
     steps = np.diff(cdf)
-    cap = 0.2 * 200 / (size - 1)
-    if steps.min() < 5e-5 - 1e-12 or steps.max() > cap:
+    if not np.all(np.isfinite(cdf)) or steps.min() < min_step or steps.max() > cap:
         raise ValueError(f"CDF out of Metaculus limits: step {steps.min():.2e}..{steps.max():.3f}")
     return [round(float(c), 10) for c in cdf]
 
@@ -451,6 +466,8 @@ def run(client, publish: bool, tournament: str, now: datetime | None = None) -> 
             posted += 1
         except Exception:
             logger.exception(f"Market Pulse: posting failed for {q.page_url} ({label})")
+            continue
+        if datetime.now(timezone.utc) >= close:
             continue
         try:
             client.post_question_comment(q.id_of_post, f"{label}\n\n{fc.summary}")
