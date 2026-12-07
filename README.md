@@ -40,23 +40,17 @@ The dry run forecasts the unscored bot-testing-area questions and prints a summa
 - [Configuration](docs/configuration.md): every setting and its default
 - [How it works](docs/how-it-works.md): the pipeline, the prompts, the logs, and the tournament rules the bot follows
 
-## Support this project
+## Useful tools & discounts
 
-**Disclosure.** The hosting links below are affiliate links: if you sign up through them, the maintainer earns a
-commission at no extra cost to you.
+If you are choosing where the bot and its model run, these pair well with it:
 
-- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): 20% off your first plan.
-- [Railway](https://railway.com?referralCode=QfZlHJ): $20 of starter credit.
+- **[Vast.ai](https://cloud.vast.ai/?ref_id=452772)** — GPUs rented by the hour, for serving an open model to the bot through litellm.
+- **[Railway](https://railway.com?referralCode=QfZlHJ)** — run the bot as a cron job with no server to look after; **$20 credit** when you upgrade to a paid plan.
+- **[Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB)** — a Linux VPS to run the bot every 20 minutes with cron; **up to 20% off** your first 12+ month plan (code `ZETQINFOOMAB`).
+- **[CashPilot](https://github.com/GeiserX/CashPilot)** — another project by the same author: a self-hosted dashboard that puts idle homelab hardware to work.
+- More tools and discounts across GeiserX projects: **[geiserx.github.io/referrals](https://geiserx.github.io/referrals/)**.
 
-See all affiliate offers and ways to support GeiserX on [geiserx.github.io/referrals](https://geiserx.github.io/referrals/).
-
-[CashPilot](https://github.com/GeiserX/CashPilot) is a self-hosted dashboard that runs passive-income apps on hardware
-you already have. What it earns depends on your country, ISP and hardware. Its sign-up links are referral links that
-also support these projects.
-
-A star on GitHub helps other people find the project. You can also back the work on
-[GitHub Sponsors](https://github.com/sponsors/geiserx), [Patreon](https://www.patreon.com/geiser) or
-[Buy Me a Coffee](https://www.buymeacoffee.com/geiser).
+<sub>Some links above may be affiliate links — if you use them, the author may earn a small commission at no extra cost to you, which helps keep this project maintained. Direct support: [GitHub Sponsors](https://github.com/sponsors/geiserx) · [Buy Me a Coffee](https://www.buymeacoffee.com/geiser).</sub>
 
 ## License
 
