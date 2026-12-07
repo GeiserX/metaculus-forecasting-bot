@@ -46,7 +46,7 @@ Some links below are referral links — using them supports this project at no e
 
 - [Vast.ai](https://cloud.vast.ai/?ref_id=452772): GPUs by the hour, for serving an open model to the bot through litellm.
 - [Railway](https://railway.com?referralCode=QfZlHJ): $20 credit when you upgrade to a paid plan, for running the bot as a cron job with no server to look after.
-- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): up to 20% off your first 12+ month plan, for a Linux VPS to run the bot every 20 minutes with cron.
+- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): up to 20% off your first 12+ month plan (new customers), for a Linux VPS to run the bot every 20 minutes with cron.
 
 Every GeiserX discount and way to help is on [geiserx.github.io/referrals](https://geiserx.github.io/referrals/).
 
