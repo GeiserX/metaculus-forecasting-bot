@@ -26,6 +26,7 @@ import io
 import logging
 import math
 import re
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -467,10 +468,15 @@ def run(client, publish: bool, tournament: str, now: datetime | None = None) -> 
         except Exception:
             logger.exception(f"Market Pulse: posting failed for {q.page_url} ({label})")
             continue
-        if datetime.now(timezone.utc) >= close:
-            continue
-        try:
-            client.post_question_comment(q.id_of_post, f"{label}\n\n{fc.summary}")
-        except Exception:
-            logger.exception(f"Market Pulse: comment failed for {q.page_url} ({label})")
+        for attempt in range(3):
+            if datetime.now(timezone.utc) >= close:
+                break
+            try:
+                client.post_question_comment(q.id_of_post, f"{label}\n\n{fc.summary}")
+                break
+            except Exception:
+                if attempt == 2:
+                    logger.exception(f"Market Pulse: comment failed for {q.page_url} ({label})")
+                else:
+                    time.sleep(2 ** (attempt + 1))
     return posted, unmatched
