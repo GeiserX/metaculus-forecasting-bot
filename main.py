@@ -26,6 +26,7 @@ from bot_helpers import (
 
 silence_noisy_dependencies()
 
+import asknews_json  # noqa: E402, F401  (must come before forecasting_tools)
 from forecasting_tools import (  # noqa: E402
     BinaryQuestion,
     ConditionalPrediction,
