@@ -26,6 +26,11 @@ exclude-newer-package = { forecasting-tools = false }
 # with the fix for GHSA-g6cj-pr64-35w5. asknews only uses Fernet, PBKDF2HMAC, hashes and
 # default_backend, which 50 keeps. Remove this once asknews allows cryptography 50.
 override-dependencies = ["pillow>=13.0.0", "cryptography>=50.0.0"]
+# Every orjson release up to 3.13.0, the newest, has unpatched memory bugs (GHSA-gxwc-9pfr-x84p,
+# GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86, GHSA-xx49-6mph-j9xm). Only asknews needs it, for one
+# dumps and one loads call, which asknews_json.py supplies from the standard library. Remove both
+# once asknews drops orjson or a fixed orjson is out.
+exclude-dependencies = ["orjson"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
