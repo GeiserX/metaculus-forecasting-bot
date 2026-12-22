@@ -15,7 +15,10 @@ from typing import Any
 
 
 def dumps(data: Any) -> bytes:
-    """Compact UTF-8 bytes, as orjson.dumps returns. NaN and infinity raise ValueError."""
+    """
+    Compact UTF-8 bytes, like orjson.dumps. One difference: orjson writes NaN and infinity as
+    null, and this raises ValueError.
+    """
     return json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
